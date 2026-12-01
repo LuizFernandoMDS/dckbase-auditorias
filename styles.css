@@ -85,3 +85,5 @@ input,select,textarea{min-width:0}textarea{width:100%;min-height:69px}label{disp
  .doc-field{flex-wrap:wrap}
  dialog{max-width:calc(100vw - 20px)}
 }
+
+.confirmation-digits{color:#1752bf;font-weight:750}

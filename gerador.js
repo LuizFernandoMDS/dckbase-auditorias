@@ -165,6 +165,15 @@ const value=(k,fallback='Não informado')=>String(data[k]||'').trim()||fallback;
 const addressValue=()=>data.enderecoCompleto;
 const editable=(key,label)=>'<button class="edit-control" data-edit="'+key+'" aria-label="Editar '+esc(label)+'" type="button">Editar</button>';
 const fieldLine=(label,key)=>'<div class="doc-field"><span>'+esc(label)+'</span><strong>'+esc(value(key))+'</strong>'+editable(key,fields[key])+'</div>';
+function confirmationField(label,key){
+ const document=key==='cnpj'||key==='cpf';
+ const full=value(key);
+ const end=document&&digits(full).length===(key==='cnpj'?14:11)?full.slice(-2):'';
+ const highlight=text=>'<span class="confirmation-digits">'+esc(text)+'</span>';
+ const shown=end?esc(full.slice(0,-2))+highlight(end):!document&&data[key]?highlight(full):esc(full);
+ return '<div class="doc-field"><span>'+esc(label)+'</span><strong>'+shown+'</strong>'+editable(key,fields[key])+'</div>';
+}
+
 function listMarkup(key,empty){
  let rows=linesOf(data[key]);
  if(key==='produtosTexto'){
@@ -195,7 +204,7 @@ function generateDocument(){
       <div class="product-list">${listMarkup("produtosTexto","Planos e serviços não identificados. Confirmar com o cliente.")}${editable("produtosTexto","Planos e serviços",true)}</div>
       ${fixedOnly?"":`<b class="sub-label">📱 Linhas Móveis:</b><div class="product-list">${listMarkup("numerosLinhas","Linhas móveis não identificadas.")}${editable("numerosLinhas","Linhas móveis",true)}</div>`}
       ${hasTV()?'<div class="data-fields">'+fieldLine(fields.canaisTV,"canaisTV")+fieldLine(fields.pontosTV,"pontosTV")+'</div>':""}
-      <div class="summary-lines"><p><b>Prazo de Fidelidade / Permanência:</b> <strong>24 meses</strong></p><p class="total-line"><b>Valor total:</b> <strong>${esc(value("valor_total"))}</strong> / mês ${editable("valor_total","Valor total")}</p></div>
+      <div class="summary-lines"><p><strong>Este contrato terá validade de 24 meses.</strong></p><p class="total-line"><b>Valor total:</b> <strong>${esc(value("valor_total"))}</strong> / mês ${editable("valor_total","Valor total")}</p></div>
       <p class="speech">"Lembrando que o valor da sua mensalidade será cobrado de forma proporcional no primeiro mês, considerando a data de ativação e instalação."</p>`),
     mobileOnly?"":section("3.","Confirmação de Dados Cadastrais e Endereço",`
       <p class="speech">"Poderia me confirmar, por gentileza, o endereço completo onde será feita a instalação/entrega?"</p>
@@ -206,7 +215,7 @@ function generateDocument(){
   const right=[
     section("4.","Validação de Representação e Contatos",`
       <div class="legal-question"><b>1. REPRESENTANTE LEGAL</b><p>Você é a representante legal da empresa? (Caso não: "Qual é a sua função?" — O aceite é exclusivo do representante legal).</p><strong>${representative}</strong> ${editable("responsavel","Representante legal")}</div>
-      <div class="data-fields">${fieldLine("2. NOME COMPLETO","responsavel")}${fieldLine("3. CNPJ","cnpj")}${fieldLine("4. CPF","cpf")}${fieldLine("5. E-MAIL","email")}${fieldLine("6. CONTATO ATUAL","contato")}</div>
+      <div class="data-fields">${fieldLine("2. NOME COMPLETO","responsavel")}${confirmationField("Poderia me informar os dois últimos dígitos do seu CNPJ?","cnpj")}${confirmationField("Poderia me informar os dois últimos dígitos do seu CPF?","cpf")}${confirmationField("Poderia me informar o seu e-mail?","email")}${confirmationField("Poderia me confirmar o número que estamos falando?","contato")}</div>
       <div class="other-contact"><b>7. OUTRO NÚMERO</b><p>Deseja incluir mais algum outro número para contato?</p>${fieldLine("Número adicional","outroNumero")}</div>
       <div class="notice divergence"><b>⚠️ DIVERGÊNCIA (Falar):</b> "Os dados informados divergem do sistema. Por segurança, vou devolver o pedido para a área comercial para correção."</div>`),
     section("5.","Forma de Pagamento e Instalação",`
@@ -229,31 +238,31 @@ const pdfHex=s=>[...printable(s)].map(c=>(cp1252[c]??c.charCodeAt(0)).toString(1
 function createPDF(meta){
  const width=595,height=842, margin=26,gap=10,col=(width-2*margin-gap)/2;
  const canvas=document.createElement('canvas'),measure=canvas.getContext('2d');
- const textRuns=(node,bold=false)=>{
-  if(node.nodeType===3)return [{text:node.textContent,bold}];
+ const textRuns=(node,bold=false,highlight=false)=>{
+  if(node.nodeType===3)return [{text:node.textContent,bold,highlight}];
   if(node.nodeType!==1||node.matches('button,.address-edit'))return [];
   if(node.matches('br'))return [{breakLine:true}];
   const strong=bold||node.matches('b,strong,h2,h3,.doc-field > span');
-  return [...node.childNodes].flatMap(child=>textRuns(child,strong));
+  return [...node.childNodes].flatMap(child=>textRuns(child,strong,highlight||node.matches('.confirmation-digits')));
  };
  const wrap=(runs,size,forceBold,max)=>{
   const rows=[];let line=[],lineWidth=0,word=[],space=false;
   const width=(text,bold)=>{measure.font=(bold?'bold ':'')+size+'px Arial';return measure.measureText(text).width};
   const flush=()=>{if(line.length)rows.push(line);line=[];lineWidth=0};
-  const push=(text,bold)=>{const length=width(text,bold);line.push({text,bold});lineWidth+=length};
+  const push=(text,bold,highlight)=>{const length=width(text,bold);line.push({text,bold,highlight});lineWidth+=length};
   const addWord=()=>{
    if(!word.length)return;
    const length=word.reduce((sum,r)=>sum+width(r.text,r.bold),0);
    if(line.length&&lineWidth+(space?width(' ',false):0)+length>max)flush();
    if(line.length&&space)push(' ',false);
    for(const run of word){
-    if(width(run.text,run.bold)<=max-lineWidth){push(run.text,run.bold);continue}
+    if(width(run.text,run.bold)<=max-lineWidth){push(run.text,run.bold,run.highlight);continue}
     let part='';
     for(const c of run.text){
-     if(lineWidth+width(part+c,run.bold)>max){if(part)push(part,run.bold);flush();part=''}
+     if(lineWidth+width(part+c,run.bold)>max){if(part)push(part,run.bold,run.highlight);flush();part=''}
      part+=c;
     }
-    if(part)push(part,run.bold);
+    if(part)push(part,run.bold,run.highlight);
    }
    word=[];space=false;
   };
@@ -263,7 +272,7 @@ function createPDF(meta){
    for(const token of run.text.split(/(\s+)/)){
     if(!token)continue;
     if(/^\s+$/.test(token)){addWord();space=true}
-    else{const text=printable(token);if(text)word.push({text,bold})}
+    else{const text=printable(token);if(text)word.push({text,bold,highlight:run.highlight})}
    }
   }
   addWord();flush();
@@ -273,7 +282,7 @@ function createPDF(meta){
  const headers=[...article.querySelector('.document-header div').children].map(node=>textRuns(node));
  const ink='0.08 0.13 0.22',blue='0.10 0.32 0.66',border='0.80 0.85 0.91';
  const pageText=(x,y,text,size,bold,color=ink)=>color+' rg BT /'+(bold?'F2':'F1')+' '+size+' Tf 1 0 0 1 '+x.toFixed(2)+' '+(height-y).toFixed(2)+' Tm <'+pdfHex(text)+'> Tj ET\n';
- const styledText=(x,y,runs,size,color=ink)=>color+' rg BT 1 0 0 1 '+x.toFixed(2)+' '+(height-y).toFixed(2)+' Tm '+runs.map(r=>'/'+(r.bold?'F2':'F1')+' '+size+' Tf <'+pdfHex(r.text)+'> Tj').join(' ')+' ET\n';
+ const styledText=(x,y,runs,size,color=ink)=>color+' rg BT 1 0 0 1 '+x.toFixed(2)+' '+(height-y).toFixed(2)+' Tm '+runs.map(r=>(r.highlight?'0.09 0.32 0.75':color)+' rg /'+(r.bold?'F2':'F1')+' '+size+' Tf <'+pdfHex(r.text)+'> Tj').join(' ')+' ET\n';
  const box=(x,y,w,h,stroke,fill)=>stroke+' RG '+fill+' rg '+x.toFixed(2)+' '+(height-y-h).toFixed(2)+' '+w.toFixed(2)+' '+h.toFixed(2)+' re B\n';
  const groups=[...article.querySelector('.document-columns').children].map(column=>[...column.children].map(section=>{
   const blocks=[];
