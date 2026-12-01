@@ -2,6 +2,19 @@
 
 const simulationPattern=/\bS\d{8,}\b/i;
 const tvPlanPattern=/\b(?:vivo play|tv por assinatura|vivo tv)\b/i;
+function broadbandSpeed(name){
+ const match=norm(name??'').match(/\b(\d+(?:[.,]\d+)?)\s*(gbps|mbps|mega(?:s)?|giga(?:s)?|mb)\b/);
+ if(!match)return null;
+ return Number(match[1].replace(',','.'))*(match[2].startsWith('g')?1000:1);
+}
+const broadbandName=name=>/\b(?:banda[ -]larga|fibra|internet fixa)\b/.test(norm(name??''));
+const standaloneSpeed=/^\d+(?:[.,]\d+)?\s*(?:gbps|mbps|megas?|gigas?|mb)$/i;
+function plansDiffer(contract,bko){
+ if(Boolean(contract.tv)!==Boolean(bko.tv)||Boolean(contract.fixed)!==Boolean(bko.fixed))return true;
+ if(!contract.fixed)return norm(contract.name)!==norm(bko.name);
+ const first=broadbandSpeed(contract.name),second=broadbandSpeed(bko.name);
+ return first!==null&&second!==null&&first!==second;
+}
 const compositionPattern=/^C\d{8,}$/i;
 const isBusinessName=value=>/\p{L}/u.test(value??'');
 const cellsOf=row=>row.split(/\s*\|\s*/);
@@ -96,7 +109,7 @@ function extractDocuments(pages,type){
     if(id){current={id,source:'BKO · pág. '+n,components:[]};offers.set(id,current)}
     if(current&&/^comercial:/i.test(row)&&!current.name){
      current.name=row.replace(/^comercial:\s*/i,'');
-     current.fixed=/\bbanda larga\b/i.test(current.name);
+     current.fixed=broadbandName(current.name)||standaloneSpeed.test(current.name);
      current.tv=tvPlanPattern.test(current.name);
     }
     if(current&&/(habilitaç[aã]o|portabilidade|nova linha)/i.test(text)&&cols.some(v=>/^R\$/.test(v))){
@@ -138,12 +151,18 @@ function extractDocuments(pages,type){
     offers.set(cols[0],current);
     const amount=pdfMoney(cols[dateIndex+1]??'');
     if(amount!==null)current.components.push(amount);else current.reviewPrice=true;
-    let name=cols.slice(1,dateIndex).find(v=>/smart empresas|banda larga/i.test(v)||tvPlanPattern.test(v));
+    let name=cols.slice(1,dateIndex).find(v=>/smart empresas/i.test(v)||broadbandName(v)||standaloneSpeed.test(v)||tvPlanPattern.test(v));
     if(!name&&/^vivo play$/i.test(list[index-1]??''))name=list[index-1];
     if(name&&/^vivo play$/i.test(name)&&/^[\p{L}][\p{L} -]{1,35}$/u.test(list[index+1]??''))name+=' '+list[index+1];
     if(name&&tvPlanPattern.test(name))current.tv=true;
-    const speed=(list[index+1]??'').match(/^\d+\s*Mbps$/i)?.[0];
-    if(name||speed){current.fixed=Boolean(speed||/banda larga/i.test(name));current.name=name??'Banda Larga '+speed}
+    const nextRow=list[index+1]??'';
+    const speed=standaloneSpeed.test(nextRow)?nextRow:'';
+    if(!name&&broadbandName(list[index-1]??'')&&speed&&cellsOf(list[index-1]).length===1)name=list[index-1];
+    if(name||speed){
+     current.fixed=!current.tv&&(broadbandName(name)||standaloneSpeed.test(name??'')||!name&&Boolean(speed));
+     current.name=name??'Banda Larga '+speed;
+     if(current.fixed&&name&&speed&&broadbandSpeed(name)===null)current.name+=' '+speed;
+    }
    }
   }
   if(type==='Contrato'&&summaryPage){
@@ -196,7 +215,7 @@ function combineDocuments(documents){
  for(const id of ids){
   const c=contract?.offers.get(id),b=bko?.offers.get(id),offer=b?.name?b:c;
   if(!offer?.name){warnings.push('Composição '+id+' sem plano identificado.');allPrices=false;continue}
-  if(c?.name&&b?.name&&(Boolean(c.tv)!==Boolean(b.tv)||c.fixed!==b.fixed||c.fixed&&c.name.match(/\d+\s*Mbps/i)?.[0]!==b.name.match(/\d+\s*Mbps/i)?.[0]||!c.fixed&&norm(c.name)!==norm(b.name))){
+  if(c?.name&&b?.name&&plansDiffer(c,b)){
    warnings.push('Os planos da composição '+id+' divergem entre contrato e BKO.');allPrices=false;continue;
   }
   fixed||=offer.fixed;tv||=offer.tv;

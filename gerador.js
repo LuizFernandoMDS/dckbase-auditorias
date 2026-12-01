@@ -5,6 +5,7 @@ const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLo
 const digits=s=>String(s??'').replace(/\D/g,'');
 const todayBR=()=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo'}).format(new Date());
 const fields={
+ contatoRepresentanteNome:'Nome completo do representante de contato',contatoRepresentanteCPF:'CPF do representante de contato',contatoRepresentanteCargo:'Cargo do representante de contato',
  cliente:'Razão social',responsavel:'Representante legal',cnpj:'CNPJ',cpf:'CPF do representante',
  email:'E-mail',contato:'Contato para auditoria',outroNumero:'Outro número',produtosTexto:'Planos e serviços contratados',numerosLinhas:'Linhas móveis',
  valor_total:'Valor total mensal',enderecoCompleto:'Endereço de instalação',formaPagamento:'Forma de pagamento',periodoInstalacao:'Turno de instalação',
@@ -187,6 +188,8 @@ function listMarkup(key,empty){
 const section=(number,title,content)=>'<section class="doc-section"><h3>'+number+' '+title+'</h3>'+content+'</section>';
 const auditCredit="DCKBase · Desenvolvimento do roteiro: Luiz e Fabiana M.";
 const hasTV=()=>data.temTV==='Sim'||/\b(?:vivo play|tv por assinatura|vivo tv)\b/i.test(data.produtosTexto);
+const contactRepresentativeFields=["contatoRepresentanteNome","contatoRepresentanteCPF","contatoRepresentanteCargo"];
+let legalRepresentativeAnswer="";
 function generateDocument(){
   const customer=esc(value("cliente","[NOME DO CLIENTE]"));
   const representative=esc(value("responsavel","[NOME DO CLIENTE]"));
@@ -204,8 +207,8 @@ function generateDocument(){
       <div class="product-list">${listMarkup("produtosTexto","Planos e serviços não identificados. Confirmar com o cliente.")}${editable("produtosTexto","Planos e serviços",true)}</div>
       ${fixedOnly?"":`<b class="sub-label">📱 Linhas Móveis:</b><div class="product-list">${listMarkup("numerosLinhas","Linhas móveis não identificadas.")}${editable("numerosLinhas","Linhas móveis",true)}</div>`}
       ${hasTV()?'<div class="data-fields">'+fieldLine(fields.canaisTV,"canaisTV")+fieldLine(fields.pontosTV,"pontosTV")+'</div>':""}
-      <div class="summary-lines"><p><strong>Este contrato terá validade de 24 meses.</strong></p><p class="total-line"><b>Valor total:</b> <strong>${esc(value("valor_total"))}</strong> / mês ${editable("valor_total","Valor total")}</p></div>
-      <p class="speech">"Lembrando que o valor da sua mensalidade será cobrado de forma proporcional no primeiro mês, considerando a data de ativação e instalação."</p>`),
+      <div class="summary-lines"><p><strong>Este contrato terá a validade de 24 meses.</strong></p>
+      <p class="total-line">O valor da sua mensalidade será de <strong>${esc(value("valor_total","R$--,--"))}</strong> mensais, sendo que a primeira parcela será cobrada de forma proporcional. ${editable("valor_total","Valor total")}</p></div>`),
     mobileOnly?"":section("3.","Confirmação de Dados Cadastrais e Endereço",`
       <p class="speech">"Poderia me confirmar, por gentileza, o endereço completo onde será feita a instalação/entrega?"</p>
       <div class="address-box"><b>📍 Endereço de Instalação:</b><p>${address}</p><div class="address-edit">${editable("enderecoCompleto","Endereço completo",true)}</div></div>
@@ -214,20 +217,25 @@ function generateDocument(){
   ].join("");
   const right=[
     section("4.","Validação de Representação e Contatos",`
-      <div class="legal-question"><b>1. REPRESENTANTE LEGAL</b><p>Você é a representante legal da empresa? (Caso não: "Qual é a sua função?" — O aceite é exclusivo do representante legal).</p><strong>${representative}</strong> ${editable("responsavel","Representante legal")}</div>
+      <div class="legal-question"><b>1. REPRESENTANTE LEGAL</b><p>Você é a representante legal da empresa?</p>
+      ${["Sim","Não"].map(answer=>'<button type="button" class="representative-choice" data-representative-answer="'+answer+'" aria-pressed="'+(legalRepresentativeAnswer===answer)+'">'+answer+'</button>').join("")}<strong>${representative}</strong> ${editable("responsavel","Representante legal")}</div>
+      ${legalRepresentativeAnswer==="Não"?`<div class="notice conditional"><b>ORIENTAÇÃO INTERNA — REPRESENTANTE DE CONTATO:</b> Se a pessoa que atendeu for representante de contato, colete e registre o nome completo, o CPF e o cargo nos campos abaixo.</div>
+      <div class="data-fields">
+      ${contactRepresentativeFields.map(key=>fieldLine(fields[key],key)).join("")}</div>`:""}
       <div class="data-fields">${fieldLine("2. NOME COMPLETO","responsavel")}${confirmationField("Poderia me informar os dois últimos dígitos do seu CNPJ?","cnpj")}${confirmationField("Poderia me informar os dois últimos dígitos do seu CPF?","cpf")}${confirmationField("Poderia me informar o seu e-mail?","email")}${confirmationField("Poderia me confirmar o número que estamos falando?","contato")}</div>
       <div class="other-contact"><b>7. OUTRO NÚMERO</b><p>Deseja incluir mais algum outro número para contato?</p>${fieldLine("Número adicional","outroNumero")}</div>
       <div class="notice divergence"><b>⚠️ DIVERGÊNCIA (Falar):</b> "Os dados informados divergem do sistema. Por segurança, vou devolver o pedido para a área comercial para correção."</div>`),
     section("5.","Forma de Pagamento e Instalação",`
-      <p class="speech">"Consta aqui que foi escolhida a forma de pagamento em Boleto Bancário. Você deseja manter no boleto?"</p>
+      <p class="speech">"Você optou pelo boleto bancário, mas pode colocar a fatura em débito automático, prefere continuar com o boleto ou débito automático?"</p>
       <p class="speech">"Caso prefira débito automático, em qual conta prefere cadastrar?"<br>(Banco, Agência e Conta).</p>
       <div class="accepted-banks">BANCOS ACEITOS: Itaú, Bradesco, Santander, Banco do Brasil, Caixa.<br>Atenção: Bancos digitais e Sicoob não são permitidos.</div>
-      <p class="speech">"Para finalizarmos, prefere instalação de Manhã ou Tarde? Teria disponibilidade aos finais de semana?"</p>`),
+      <p class="speech">Para finalizarmos, o senhor(a) prefere que a instalação ocorra no período da Manhã ou da Tarde?" Teria disponibilidade aos finais de semana? manhã fim de semana.</p>`),
     section("6.","Encerramento",`
-      <div class="confirmed"><b>PEDIDO CONFIRMADO! PREVISÃO: ATÉ 5 DIAS ÚTEIS.</b></div>
-      <p class="speech">"Para garantir a visita, a AURA enviará mensagem no WhatsApp (11) 99915-1515. É fundamental responder 'SIM' confirmando no prazo, senão o sistema cancelará automaticamente."</p>
-      <p class="speech">"Para eventuais dúvidas referentes ao serviço adquirido, entre em contato através da nossa central de atendimento de Pós-Vendas: 0800 007 9700."</p>
-      <div class="closing">"A MS CONNECT AGRADECE SUA ATENÇÃO, TENHA UM ÓTIMO DIA!"</div>`)
+      <div class="confirmed"><b>SEU PEDIDO FOI CONFIRMADO E A PREVISÃO DE INSTALAÇÃO É DE ATÉ 5 DIAS!</b></div>
+      <p class="speech">PORTANTO PARA GARANTIR A VISITA TECNICA, A AURA (CENTRAL DA VIVO) ENVIARA UMA MENSAGEM NO SEU WhatsApp ATRAVES DO NÚMERO (11) 99915-1515.</p>
+      <p class="speech">É fundamental que o Sr. (a). responda a mensagem confirmando o agendamento., se não for respondido dentro desse prazo o sistema cancelará a visita técnica automaticamente. Tudo bem?</p>
+      <p class="speech">Dúvidas referente ao serviço adquirido o Sr. (a) pode ligar no 0800 007 9700 que teremos uma equipe de Pós vendas para atendê-lo.</p>
+      <div class="closing">A MS CONNECT AGRADECE SUA ATENÇÃO TENHA UM ÓTIMO DIA!</div>`)
   ].join("");
   $("previewContainer").innerHTML=`<article class="audit-document" id="printableScript"><header class="document-header"><div><h2>SCRIPT DE AUDITORIA E CONFIRMAÇÃO DE PEDIDO</h2><p>DCK Base • Automação de Auditoria Corporativa</p><p><b>Razão social:</b> ${customer} ${editable("cliente","Razão social")}</p></div><span class="doc-status">PRÉVIA</span></header><div class="document-columns"><div>${left}</div><div>${right}</div></div><footer class="audit-credit">${auditCredit}</footer></article>`;
   $("previewStatus").textContent=Object.values(data).filter(Boolean).length+" informações preenchidas · Assinatura: "+(data.assinatura||"Sem confirmação");
@@ -366,7 +374,7 @@ const reviewedFields=['cliente','cnpj','responsavel','cpf','contato','produtosTe
 const isInvalidField=([k,v])=>v&&(
    (['canaisTV','pontosTV'].includes(k)&&!/^[1-9]\d{0,4}$/.test(v))||
    (k==='cnpj'&&!validDocument(v,true))||
-   (k==='cpf'&&!validDocument(v,false))||
+   (['cpf','contatoRepresentanteCPF'].includes(k)&&!validDocument(v,false))||
    (k==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))||
    (['contato','outroNumero'].includes(k)&&!phone(v))||
    (k==='valor_total'&&cents(v)===null)
@@ -391,12 +399,17 @@ function draw(){
  $('warnings').replaceChildren(...[...new Set([...warnings,...requiredFields().filter(k=>!data[k]).map(k=>'Não informado: '+fields[k]+'.')])].map(msg=>{const li=document.createElement('li');li.textContent=msg;return li}));
  $('warnings').hidden=!Object.values(data).some(Boolean)||!$('warnings').childElementCount;
  $('previewContainer').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>editFields(b.dataset.edit));
+ $('previewContainer').querySelectorAll('[data-representative-answer]').forEach(button=>button.onclick=()=>{
+  legalRepresentativeAnswer=button.dataset.representativeAnswer;
+  draw();
+  $('previewContainer').querySelector('[data-representative-answer][aria-pressed="true"]').focus();
+ });
  $('sourceReview').textContent=revision;
  $('sourceDetails').hidden=!revision;
 }
 function editFields(key){
  const dialog=$('fieldDialog');
- $('fieldList').innerHTML=(key?[key]:Object.keys(fields)).map(k=>'<label>'+esc(fields[k])+
+ $('fieldList').innerHTML=(key?[key]:Object.keys(fields).filter(k=>legalRepresentativeAnswer==="Não"||!contactRepresentativeFields.includes(k))).map(k=>'<label>'+esc(fields[k])+
  (selectionFields[k]?'<select name="'+k+'"><option value="">A conferir</option>'+selectionFields[k].map(option=>'<option'+(data[k]===option?' selected':'')+'>'+esc(option)+'</option>').join('')+'</select>':multiline.has(k)?'<textarea rows="3" name="'+k+'">'+esc(data[k])+'</textarea>':'<input name="'+k+'" maxlength="300" value="'+esc(data[k])+'">')+'</label>').join('');
  $('fieldForm').onsubmit=e=>{
   e.preventDefault();
@@ -470,7 +483,7 @@ $('rawInput').oninput=()=>{
 };
 $('clear').onclick=()=>{
  clearTimeout(timer);sourceChanged=false;hideValidation();$('rawInput').value='';
- resetDocumentIntake();reviewedKeys.clear();
+ resetDocumentIntake();reviewedKeys.clear();legalRepresentativeAnswer="";
  documentMode=false;data=blank();warnings=[];recognitionIssues=[];revision='';manualTotal=false;draw();report('Dados da sessão limpos.');
 };
 function auditFilename(company){

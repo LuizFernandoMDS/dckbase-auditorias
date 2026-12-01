@@ -87,3 +87,7 @@ input,select,textarea{min-width:0}textarea{width:100%;min-height:69px}label{disp
 }
 
 .confirmation-digits{color:#1752bf;font-weight:750}
+
+.representative-choice{margin:0 6px 6px 0;padding:5px 12px;color:#1752bf;background:#fff}
+.representative-choice[aria-pressed="true"]{background:#1752bf;border-color:#1752bf;color:#fff}
+.legal-question .representative-choice:last-of-type{margin-inline-end:10px}
