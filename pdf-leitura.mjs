@@ -1,5 +1,5 @@
-import {getDocument, GlobalWorkerOptions} from './pdf/pdf.min.mjs';
-GlobalWorkerOptions.workerSrc=new URL('./pdf/pdf.worker.min.mjs',import.meta.url).href;
+import {getDocument, GlobalWorkerOptions} from './pdf.min.mjs';
+GlobalWorkerOptions.workerSrc=new URL('./pdf.worker.min.mjs',import.meta.url).href;
 
 function completeBkoLocation(rows){
  let installationStart=-1;
