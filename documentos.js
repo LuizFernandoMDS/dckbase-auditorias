@@ -18,6 +18,7 @@ function plansDiffer(contract,bko){
 const compositionPattern=/^C\d{8,}$/i;
 const isBusinessName=value=>/\p{L}/u.test(value??'');
 const cellsOf=row=>row.split(/\s*\|\s*/);
+const hasHeading=(rows,heading)=>rows.some(row=>cellsOf(row).some(cell=>norm(cell).replace(/\s*:$/,'')===heading));
 const pdfMoney=text=>cents(text.replace(/\.(\d{2})$/ ,',$1'));
 const cleanAddress=text=>text.replace(/\s*-*\s*ponto refer[eê]ncia:.*$/i,'').replace(/[\s-]+$/,'').trim();
 const cepFormat=value=>value.replace(/^(\d{5})(\d{3})$/,'$1-$2');
@@ -66,17 +67,30 @@ function extractDocuments(pages,type){
   if(!value)return;
   (fields[key]??=[]).push({value,source:type+' · pág. '+page});
  };
- const sim=all.match(simulationPattern)?.[0].toUpperCase();
+ const labeledSimulations=[...norm(all).matchAll(/\bsimulacao\b[\s|:#-]*s[\s|]*(\d{8,})\b/g)];
+ const simulations=new Set((labeledSimulations.length
+  ?labeledSimulations.map(match=>'S'+match[1])
+  :[...all.matchAll(new RegExp(simulationPattern,'gi'))].map(match=>match[0].toUpperCase())));
+ if(simulations.size>1)throw new DocumentIdentityError(type+': foram encontrados números de simulação diferentes no PDF.');
+ const sim=simulations.values().next().value;
  const signed=type==='Contrato'&&pages.some(page=>/\bClicksign\b/i.test(all)&&/assinou como representante legal em\s+\d/i.test(page)&&/processo de assinatura finalizado/i.test(page));
- if(type==='BKO'&&!rows.some(row=>norm(row)==='formulario bko'))throw Error('O arquivo selecionado como BKO não foi reconhecido.');
- if(type==='Contrato'&&!rows.some(row=>norm(row)==='resumo da contratacao'))throw Error('O resumo da contratação não foi localizado no PDF.');
+ if(type==='BKO'&&!hasHeading(rows,'formulario bko'))throw Error('O arquivo selecionado como BKO não foi reconhecido.');
+ if(type==='Contrato'&&!hasHeading(rows,'resumo da contratacao'))throw Error('O resumo da contratação não foi localizado no PDF.');
  let current, activeContractService;
  for(const [pageIndex,page] of pages.entries()){
   const n=pageIndex+1,list=linesOf(page);
-  const summaryPage=list.includes('Detalhes da Oferta');
+  const summaryPage=hasHeading(list,'detalhes da oferta');
+  const customerPage=type==='Contrato'&&hasHeading(list,'resumo da contratacao');
+  const contractRows=list.map(row=>row.replace(/^(C\d{8,})\s+(?=[^|])/i,'$1 | '));
+  const compactBroadband=type==='Contrato'&&!summaryPage
+   &&contractRows.some(row=>{
+    const cols=cellsOf(row);
+    return compositionPattern.test(cols[0])&&cols.some(cell=>broadbandName(cell)||standaloneSpeed.test(cell))
+     &&cols.some(cell=>/^\d{2}\/\d{2}\/\d{4}$/.test(cell));
+   })&&list.some(row=>/^total(?:\s+mensal)?(?:\s|:|\|)+(?:R\$)/i.test(row));
   if(type==='Contrato'&&summaryPage)activeContractService=list.includes('Dados de Instalação')?null:'vencimentoMovel';
   for(const [index,row] of list.entries()){
-   const cols=cellsOf(row), label=norm(cols[0]), next=cellsOf(list[index+1]??'');
+   const cols=cellsOf(compactBroadband?contractRows[index]:row), label=norm(cols[0]), next=cellsOf(list[index+1]??'');
    const text=cols.join(' ');
    if(type==='BKO'){
     if(label==='razao social'&&norm(cols[1])==='documento'){
@@ -105,10 +119,12 @@ function extractDocuments(pages,type){
      const slots=list.slice(index+1).filter((_,i,a)=>a.slice(0,i+1).every(v=>/^\d{2}\/\d{2}\/\d{4}\s*\|/.test(v)));
      add('opcoesInstalacao',slots.map(v=>v.replace(' | ',' · ')).join('\n'),n);
     }
-    const id=row.match(/composiç[aã]o\s*n[°º]\s*(C\d+)/i)?.[1];
+    const id=row.match(/composiç[aã]o\s*n[°º]\s*(C\d+)/i)?.[1].toUpperCase()
+     ??norm(row).match(/\bcomposicao(?:\s*n[°ºo])?[\s|:#-]*(c\d{8,})\b/i)?.[1].toUpperCase();
     if(id){current={id,source:'BKO · pág. '+n,components:[]};offers.set(id,current)}
-    if(current&&/^comercial:/i.test(row)&&!current.name){
-     current.name=row.replace(/^comercial:\s*/i,'');
+    const commercialName=row.match(/^comercial\s*(?::\s*(?:\|\s*)?|\|\s*)(.+)$/i)?.[1];
+    if(current&&commercialName&&!current.name){
+     current.name=commercialName;
      current.fixed=broadbandName(current.name)||standaloneSpeed.test(current.name);
      current.tv=tvPlanPattern.test(current.name);
     }
@@ -131,7 +147,7 @@ function extractDocuments(pages,type){
     if(isBusinessName(name))add('cliente',name,n);
     add('cnpj',formatDoc(customerDocument,true),n);
    }
-   if(list.some(value=>norm(value)==='resumo da contratacao')){
+   if(customerPage){
     add('responsavel',text.match(/^Representante Legal:\s*(.+)/i)?.[1],n);
     const contact=text.match(/^CPF:\s*(\S+)\s+Telefone:\s*([\d() -]+)\s+E-mail:\s*(\S+)/i);
     if(contact){
@@ -146,9 +162,10 @@ function extractDocuments(pages,type){
    }
    if(!compositionPattern.test(cols[0]))continue;
    const dateIndex=cols.findIndex(v=>/^\d{2}\/\d{2}\/\d{4}$/.test(v));
-   if(dateIndex>0&&summaryPage){
-    current=offers.get(cols[0])??{id:cols[0],source:'Contrato · pág. '+n,components:[],term:Number(cols[dateIndex+2])||null};
-    offers.set(cols[0],current);
+   if(dateIndex>0&&(summaryPage||compactBroadband)){
+    const id=cols[0].toUpperCase();
+    current=offers.get(id)??{id,source:'Contrato · pág. '+n,components:[],term:Number(cols[dateIndex+2])||null};
+    offers.set(id,current);
     const amount=pdfMoney(cols[dateIndex+1]??'');
     if(amount!==null)current.components.push(amount);else current.reviewPrice=true;
     let name=cols.slice(1,dateIndex).find(v=>/smart empresas/i.test(v)||broadbandName(v)||standaloneSpeed.test(v)||tvPlanPattern.test(v));
@@ -165,9 +182,14 @@ function extractDocuments(pages,type){
     }
    }
   }
-  if(type==='Contrato'&&summaryPage){
-   const subtotal=list.find(row=>/^Total\s*\|\s*R\$/i.test(row));
-   const published=subtotal?pdfMoney(cellsOf(subtotal)[1]):null;
+  if(type==='Contrato'&&(summaryPage||compactBroadband)){
+   const standardTotal=list.find(row=>/^Total\s*\|\s*R\$/i.test(row));
+   const totals=new Set((standardTotal?[standardTotal]:list).flatMap(row=>{
+    const amount=standardTotal?cellsOf(row)[1]:row.match(/^total(?:\s+mensal)?(?:\s|:|\|)+(R\$\s*[\d.,]+)\s*$/i)?.[1];
+    const value=amount?pdfMoney(amount):null;
+    return value===null?[]:[value];
+   }));
+   const published=totals.size===1?totals.values().next().value:null;
    const pageOffers=[...offers.values()].filter(offer=>offer.source==='Contrato · pág. '+n);
    const computed=pageOffers.flatMap(offer=>offer.components).reduce((sum,value)=>sum+value,0);
    if(published===null||computed!==published){
@@ -178,10 +200,11 @@ function extractDocuments(pages,type){
   if(type==='Contrato'&&list.some(row=>norm(row)==='relacao de terminais da negociacao')){
    for(const row of list){
     for(const m of row.matchAll(/(C\d{8,})\s*\|\s*(\d{2})\s*\|\s*(\d{4,5}-\d{4})/gi)){
-     const numbers=terminals.get(m[1])??new Set();
+     const id=m[1].toUpperCase();
+     const numbers=terminals.get(id)??new Set();
      const number=phone(m[2]+m[3]);
      if(number)numbers.add(number);
-     terminals.set(m[1],numbers);
+     terminals.set(id,numbers);
     }
    }
   }
