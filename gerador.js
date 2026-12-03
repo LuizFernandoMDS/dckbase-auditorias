@@ -385,7 +385,7 @@ function validationIssue(){
  if(recognitionIssues.length)return recognitionIssues[0];
  const invalid=Object.entries(data).find(isInvalidField);
  if(invalid)return 'Confira o campo “'+fields[invalid[0]]+'”.';
- const missing=requiredFields().find(key=>!data[key]);
+ const missing=reviewedFields.find(key=>key!=='produtosTexto'&&!data[key]);
  return missing?'Preencha o campo “'+fields[missing]+'”.':'';
 }
 function notifyIssue(){
@@ -431,6 +431,7 @@ function editFields(key){
   if(!documentMode&&!manualTotal)data.valor_total=calculated.amount===null?'':currency(calculated.amount);
   warnings=documentMode?warnings.filter(message=>!values.some(([k,v])=>v&&message.startsWith('Confira a divergência em “'+fields[k]+'”')||v&&message.startsWith('Confira “'+fields[k]+'”.'))):[...calculated.notes];
   if(!documentMode&&manualTotal&&calculated.amount!==null&&cents(data.valor_total)!==calculated.amount)warnings.push('O total revisado difere da soma dos itens. Confira a condição comercial.');
+  warnings=warnings.filter(isUnresolvedDocumentWarning);
   recognitionIssues=[];
   draw();dialog.close();
   notifyIssue();
@@ -491,12 +492,19 @@ function auditFilename(company){
   .slice(0,120).replace(/[ .]+$/g,'');
  return (name||'Auditoria')+' - Para auditar.pdf';
 }
+function canEmitWithUnverifiedBko(blocked){
+ const contract=documentSlots.find(slot=>slot.key==='contract')?.result;
+ return blocked.key==='bko'&&blocked.identityError instanceof UnverifiedDocumentIdentityError
+  &&contract?.sim&&norm(contract.sim)===norm(data.simulacao)
+  &&contract.fields.cnpj?.some(entry=>digits(entry.value)===digits(data.cnpj))
+  &&(requiredFields().includes('enderecoCompleto')||!data.produtosTexto)&&!validationIssue();
+}
 $('emit').onclick=()=>{
- const blocked=documentSlots.find(slot=>slot.identityError);
- if(blocked){showValidation(blocked.identityError);return}
  clearTimeout(timer);
  const raw=$('rawInput').value.trim();
  if(raw&&revision!==raw)applyText();
+ const blocked=documentSlots.find(slot=>slot.identityError&&!canEmitWithUnverifiedBko(slot));
+ if(blocked){showValidation(blocked.identityError.message);return}
  if(!data.cliente){const msg='Preencha a razão social para emitir o PDF.';report(msg);editFields('cliente');showValidation(msg);return}
  notifyIssue();
  const meta={id:globalThis.crypto?.randomUUID?.()??Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join(''),cliente:data.cliente,cnpj:digits(data.cnpj),consultor:'',assinatura:data.assinatura||'Sem confirmação',simulacao:data.simulacao,issuedOn:todayBR()};

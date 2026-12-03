@@ -217,13 +217,16 @@ function extractDocuments(pages,type){
 }
 
 class DocumentIdentityError extends Error {}
+class UnverifiedDocumentIdentityError extends DocumentIdentityError {}
+const missingInstallationAddressWarning='Endereço de instalação não identificado. Anexe o BKO ou preencha o endereço manualmente.';
+const missingProductsWarning='Nenhum plano reconhecido nos quadros comerciais. Confira os documentos ou preencha manualmente.';
 
 function combineDocuments(documents){
  const warnings=documents.flatMap(doc=>doc.warnings), candidates={};
  const identities=documents.flatMap(doc=>doc.fields.cnpj??[]).map(entry=>digits(entry.value));
  const simulations=[...new Set(documents.map(doc=>doc.sim).filter(Boolean))];
  if(new Set(identities).size>1||simulations.length>1)throw new DocumentIdentityError('Importação bloqueada. Os documentos têm CNPJs ou números de simulação diferentes.');
- if(documents.length>1&&documents.some(doc=>!doc.sim||!doc.fields.cnpj?.length))throw new DocumentIdentityError('Importação bloqueada. Não foi possível conferir o CNPJ e a simulação nos dois documentos.');
+ if(documents.length>1&&documents.some(doc=>!doc.sim||!doc.fields.cnpj?.length))throw new UnverifiedDocumentIdentityError('Importação bloqueada. Não foi possível conferir o CNPJ e a simulação nos dois documentos.');
  for(const doc of documents){
   for(const [key,entries] of Object.entries(doc.fields)){
    if(key==='enderecoCadastral'&&doc.type==='Contrato'&&documents.some(other=>other.type==='BKO'&&other.fields.enderecoCadastral))continue;
@@ -268,7 +271,7 @@ function combineDocuments(documents){
  if(simulations.length)add('simulacao',simulations[0],source);
  if(contract?.signed)add('assinatura','Confirmada', 'Contrato · log Clicksign');
  else warnings.push('Assinatura sem confirmação nos documentos lidos.');
- if(fixed&&!candidates.enderecoCompleto)warnings.push('Endereço de instalação não identificado. Anexe o BKO ou preencha o endereço manualmente.');
- if(!products.length)warnings.push('Nenhum plano reconhecido nos quadros comerciais. Confira os documentos ou preencha manualmente.');
+ if(fixed&&!candidates.enderecoCompleto)warnings.push(missingInstallationAddressWarning);
+ if(!products.length)warnings.push(missingProductsWarning);
  return {candidates,warnings:[...new Set(warnings)]};
 }

@@ -15,7 +15,7 @@ function resetDocumentIntake(){
  for(const slot of documentSlots){
   slot.run++;
   slot.result=null;
-  slot.identityError='';
+  slot.identityError=null;
   slotElement(slot,'File').value='';
   slotElement(slot,'Name').textContent='Nenhum PDF selecionado';
   setFileStatus(slot,'');
@@ -27,6 +27,11 @@ function resetDocumentIntake(){
 function businessNameForComparison(name,cnpj){
  const prefix=name.match(/^(\d{2}\.\d{3}\.\d{3}|\d{8})\s+(?=\p{L})/u);
  return prefix&&digits(prefix[1])===digits(cnpj).slice(0,8)?name.slice(prefix[0].length):name;
+}
+
+function isUnresolvedDocumentWarning(message){
+ return !(data.enderecoCompleto&&message===missingInstallationAddressWarning
+  ||data.produtosTexto&&message===missingProductsWarning);
 }
 
 function applyDocuments(){
@@ -70,8 +75,8 @@ function applyDocuments(){
   }
  }
  documentMode=true;
- warnings=[...result.warnings,...pending];
- recognitionIssues=warnings.filter(message=>!message.startsWith('Assinatura sem confirmação'));
+ warnings=[...result.warnings,...pending].filter(isUnresolvedDocumentWarning);
+ recognitionIssues=warnings.filter(message=>!message.startsWith('Assinatura sem confirmação')&&message!==missingInstallationAddressWarning&&message!==missingProductsWarning);
  $('documentStatus').textContent=recognitionIssues.length?'Dados reconhecidos aplicados. Confira as pendências na prévia.':'Dados reconhecidos aplicados ao roteiro.';
  draw();
  notifyIssue();
@@ -94,13 +99,13 @@ async function selectDocument(slot){
   if(!pages.some(page=>page.trim()))throw Error('PDF sem texto legível. Use o preenchimento manual.');
   slot.result=extractDocuments(pages,slot.type);
   applyDocuments();
-  slot.identityError='';
+  slot.identityError=null;
   setFileStatus(slot,'✓ PDF reconhecido · '+pages.length+(pages.length===1?' página':' páginas'),'ok');
  }catch(error){
   if(seq!==slot.run)return;
   slot.result=null;
   const message=error?.name==='PasswordException'?'PDF protegido por senha.':error.message||'Não foi possível ler o PDF.';
-  if(error instanceof DocumentIdentityError)slot.identityError=message;
+  if(error instanceof DocumentIdentityError)slot.identityError=error;
   slotElement(slot,'File').value='';
   setFileStatus(slot,slot.identityError?'PDF bloqueado · selecione o arquivo correto':'Confira este arquivo','error');
   $('documentStatus').textContent=message;
