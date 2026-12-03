@@ -128,6 +128,15 @@ function extractDocuments(pages,type){
      current.fixed=broadbandName(current.name)||standaloneSpeed.test(current.name);
      current.tv=tvPlanPattern.test(current.name);
     }
+    const splitFixedPrice=current?.fixed&&/^\d{1,3}$/.test(cols[0])
+     &&cols.filter(v=>/^R\$/.test(v)).length===2
+     &&cellsOf(list[index-1]??'').some(v=>/^habilitação$/i.test(v));
+    if(splitFixedPrice){
+     current.amount=pdfMoney(cols.at(-1));
+     current.operation='Habilitação';
+     current.quantity=1;
+     current.term=Number(cols[0])||null;
+    }
     if(current&&/(habilitaç[aã]o|portabilidade|nova linha)/i.test(text)&&cols.some(v=>/^R\$/.test(v))){
      const amounts=cols.filter(v=>/^R\$/.test(v));
      current.amount=pdfMoney(amounts.at(-1));

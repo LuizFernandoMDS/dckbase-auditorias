@@ -5,7 +5,7 @@
 1. Extraia o ZIP e abra a pasta DCKBase-Consultores-Vercel no VS Code.
 2. Suba o conteúdo desta pasta para um repositório Git. Deixe a pasta `public` na raiz do repositório.
 3. Importe esse repositório em um novo projeto Vercel. Use **Framework Preset → Other**, deixe **Build Command** vazio e mantenha **Output Directory → public**. Se o projeto estiver dentro de outra pasta no repositório, selecione essa pasta em **Root Directory**.
-4. Faça o deploy no projeto existente para manter o mesmo endereço. Inclua todo o conteúdo de `public`, em particular `pdf-leitura.mjs`, `pdf.min.mjs` e `pdf.worker.min.mjs`.
+4. Faça o deploy no projeto existente para manter o mesmo endereço. Inclua todo o conteúdo de `public`, em particular `pdf-leitura.js`, `pdf.min.js` e `pdf.worker.min.js`.
 5. Abra uma página de teste e carregue um contrato e um BKO. Se a leitura falhar, confira no navegador se os três arquivos abrem no endereço do projeto, na raiz do domínio.
 
 O gerador é estático. Os arquivos em `public` são servidos diretamente e dispensam instalação de pacotes, variáveis de ambiente e banco de dados. Consulte as [instruções de build do Vercel](https://vercel.com/docs/builds/configure-a-build).
