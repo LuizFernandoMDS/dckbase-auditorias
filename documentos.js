@@ -122,11 +122,18 @@ function extractDocuments(pages,type){
     const id=row.match(/composiç[aã]o\s*n[°º]\s*(C\d+)/i)?.[1].toUpperCase()
      ??norm(row).match(/\bcomposicao(?:\s*n[°ºo])?[\s|:#-]*(c\d{8,})\b/i)?.[1].toUpperCase();
     if(id){current={id,source:'BKO · pág. '+n,components:[]};offers.set(id,current)}
-    const commercialName=row.match(/^comercial\s*(?::\s*(?:\|\s*)?|\|\s*)(.+)$/i)?.[1];
+    const commercialName=cols[0].match(/^comercial\s*(?::\s*(?:\|\s*)?|\|\s*)(.+)$/i)?.[1]??(/^comercial\s*:?$/i.test(cols[0])?cols[1]:undefined);
     if(current&&commercialName&&!current.name){
      current.name=commercialName;
      current.fixed=broadbandName(current.name)||standaloneSpeed.test(current.name);
      current.tv=tvPlanPattern.test(current.name);
+    }
+    if(current?.name&&!current.fixed&&!current.tv&&/^habilitação$/i.test(list[index-1]??'')
+     &&/^\(alta\)$/i.test(list[index+1]??'')&&/^\d{2}$/.test(cols[1]??'')
+     &&/^[1-9]\d*$/.test(cols[2]??'')&&/^\d{1,3}$/.test(cols[3]??'')){
+     current.operation='Habilitação (Alta)';
+     current.quantity=Number(cols[2]);
+     current.term=Number(cols[3]);
     }
     const splitFixedPrice=current?.fixed&&/^\d{1,3}$/.test(cols[0])
      &&cols.filter(v=>/^R\$/.test(v)).length===2
@@ -267,7 +274,9 @@ function combineDocuments(documents){
   const quantity=b?.quantity??(lines.length||null);
   if(mobileOffer&&(!lines.length||quantity&&lines.length!==quantity))warnings.push('Confira os números móveis da composição '+id+'.');
   if(mobileOffer)numbers.push(...lines.map(number=>number+' · '+offer.name+[b?.operation,b?.chip].filter(Boolean).map(value=>' · '+value).join('')));
-  const plan=[mobileOffer&&quantity?quantity+' '+(quantity===1?'linha':'linhas')+' · ': '',(offer.tv?'TV por assinatura · ':'')+offer.name,amount===null?'':' · '+(quantity>1?'Total ':'')+currency(amount)].join('');
+  const newLine=mobileOffer&&/^habilitação\s*\(alta\)$/i.test(b?.operation??'');
+  const quantityLabel=quantity===1?(newLine?'linha nova':'linha'):(newLine?'linhas novas':'linhas');
+  const plan=[mobileOffer&&quantity?quantity+' '+quantityLabel+' · ': '',(offer.tv?'TV por assinatura · ':'')+offer.name,amount===null?'':' · '+(quantity>1?'Total ':'')+currency(amount)].join('');
   products.push(plan);
   prices.push(amount??0);
  }

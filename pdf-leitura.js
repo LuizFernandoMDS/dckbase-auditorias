@@ -1,5 +1,5 @@
-import {getDocument, GlobalWorkerOptions} from './pdf.min.js?v=bko-retrato-2';
-GlobalWorkerOptions.workerSrc=new URL('./pdf.worker.min.js?v=bko-retrato-2',import.meta.url).href;
+import {getDocument, GlobalWorkerOptions} from './pdf.min.js?v=bko-combo-3';
+GlobalWorkerOptions.workerSrc=new URL('./pdf.worker.min.js?v=bko-combo-3',import.meta.url).href;
 
 function completeBkoLocation(rows){
  let installationStart=-1;
@@ -68,6 +68,36 @@ function restoreWrappedBkoRows(rows){
     .find(cell=>aligned(cell,first.x)&&/^larga\s+\d/.test(cell.text.toLowerCase()));
    if(continuation)first.text+=' '+continuation.text;
   }
+  if(/^comercial:\s*smart$/i.test(first.text)){
+   const continuation=rows.slice(index+1,index+3).map(candidate=>candidate.cells.find(cell=>aligned(cell,first.x))?.text??'');
+   if(/^empresas\s+\d+(?:[.,]\d+)?\s*gb\b/i.test(continuation[0])){
+    first.text+=' '+continuation[0]+(/^mas$/i.test(continuation[1])?' '+continuation[1]:'');
+   }
+  }
+  if(/^endere[cç]o d[ea] instala[cç][aã]o$/i.test(first.text)){
+   const nearby=rows.slice(index+1,index+12);
+   const boundary=nearby.findIndex(candidate=>/^svas/i.test(candidate.cells[0].text));
+   const block=boundary<0?nearby:nearby.slice(0,boundary);
+   const streetRow=block.find(candidate=>candidate.cells.some(cell=>/^bairro$/i.test(cell.text))
+    &&candidate.cells.some(cell=>/^cep$/i.test(cell.text))&&/\d/.test(candidate.cells[0].text));
+   const cityHeader=rows.slice(Math.max(0,index-1),index+5).flatMap(candidate=>candidate.cells)
+    .find(cell=>/^munic[ií]pio$/i.test(cell.text));
+   if(streetRow&&cityHeader){
+    const zipIndex=streetRow.cells.findIndex(cell=>/^cep$/i.test(cell.text));
+    const location=block.find(candidate=>candidate.cells.some(cell=>aligned(cell,streetRow.cells[zipIndex].x)
+     &&/^\d{5}-?\d{3}$/.test(cell.text)));
+    const districtHeader=streetRow.cells.find(cell=>/^bairro$/i.test(cell.text));
+    const stateHeader=streetRow.cells.find(cell=>/^uf$/i.test(cell.text));
+    const district=location?.cells.find(cell=>aligned(cell,districtHeader.x))?.text;
+    const zip=location?.cells.find(cell=>aligned(cell,streetRow.cells[zipIndex].x))?.text;
+    const state=stateHeader&&location?.cells.find(cell=>aligned(cell,stateHeader.x))?.text;
+    const city=column(block,cityHeader.x);
+    if(district&&zip&&/^[a-z]{2}$/i.test(state??'')&&city){
+     first.text+=': '+streetRow.cells[0].text;
+     rows.splice(index+1,0,{cells:[district,zip,city,state].map(text=>({text,x:NaN}))});
+    }
+   }
+  }
   if(/^endere[cç]o de$/i.test(first.text)&&/^instala[cç][aã]o$/i.test(next.text)&&aligned(next,first.x)){
    const block=rows.slice(index+2,index+13);
    const headers=new Map(block.flatMap(candidate=>candidate.cells)
@@ -113,9 +143,8 @@ export async function readPDF(file,bko=false){
     row.cells=cells;
    }
    if(bko){
-    const {width,height}=page.getViewport({scale:1});
     completeBkoLocation(rows);
-    if(height>width)restoreWrappedBkoRows(rows);
+    restoreWrappedBkoRows(rows);
    }
    pages.push(rows.map(row=>row.cells.filter(cell=>!cell.continuation).map(cell=>cell.text).join(' | ')).join('\n'));
    page.cleanup();
