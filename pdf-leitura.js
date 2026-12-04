@@ -1,5 +1,5 @@
-import {getDocument, GlobalWorkerOptions} from './pdf.min.js?v=bko-combo-3';
-GlobalWorkerOptions.workerSrc=new URL('./pdf.worker.min.js?v=bko-combo-3',import.meta.url).href;
+import {getDocument, GlobalWorkerOptions} from './pdf.min.js?v=bko-adaptavel-5';
+GlobalWorkerOptions.workerSrc=new URL('./pdf.worker.min.js?v=bko-adaptavel-5',import.meta.url).href;
 
 function completeBkoLocation(rows){
  let installationStart=-1;
@@ -63,10 +63,21 @@ function restoreWrappedBkoRows(rows){
     if(name&&contact)details.cells=[name,'Representante Legal',cpf,email.text,contact].map(text=>({text,x:NaN}));
    }
   }
-  if(/^comercial:\s*banda$/i.test(first.text)){
-   const continuation=rows.slice(index+1,index+4).flatMap(candidate=>candidate.cells)
-    .find(cell=>aligned(cell,first.x)&&/^larga\s+\d/.test(cell.text.toLowerCase()));
-   if(continuation)first.text+=' '+continuation.text;
+  if(/^comercial:\s*(?:banda(?:\s+larga)?|fibra|internet\s+fixa)$/i.test(first.text)){
+   const prefix=first.text.replace(/^comercial:\s*/i,'');
+   const continuations=[];
+   for(const candidate of rows.slice(index+1,index+5)){
+    const cell=candidate.cells.find(cell=>aligned(cell,first.x));
+    if(!cell)continue;
+    if(/^(?:larga|\d+(?:[.,]\d+)?|(?:mbps|gbps|megas?|gigas?))$/i.test(cell.text)
+     ||/^(?:larga\s+)?\d+(?:[.,]\d+)?\s*(?:mbps|gbps|megas?|gigas?)$/i.test(cell.text)){
+     continuations.push(cell.text);
+    }else break;
+   }
+   const restored=[prefix,...continuations].join(' ');
+   if(/^(?:banda\s+larga|fibra|internet\s+fixa)\s+\d+(?:[.,]\d+)?\s*(?:mbps|gbps|megas?|gigas?)$/i.test(restored)){
+    first.text='Comercial: '+restored;
+   }
   }
   if(/^comercial:\s*smart$/i.test(first.text)){
    const continuation=rows.slice(index+1,index+3).map(candidate=>candidate.cells.find(cell=>aligned(cell,first.x))?.text??'');
@@ -74,42 +85,25 @@ function restoreWrappedBkoRows(rows){
     first.text+=' '+continuation[0]+(/^mas$/i.test(continuation[1])?' '+continuation[1]:'');
    }
   }
-  if(/^endere[cç]o d[ea] instala[cç][aã]o$/i.test(first.text)){
-   const nearby=rows.slice(index+1,index+12);
-   const boundary=nearby.findIndex(candidate=>/^svas/i.test(candidate.cells[0].text));
-   const block=boundary<0?nearby:nearby.slice(0,boundary);
-   const streetRow=block.find(candidate=>candidate.cells.some(cell=>/^bairro$/i.test(cell.text))
-    &&candidate.cells.some(cell=>/^cep$/i.test(cell.text))&&/\d/.test(candidate.cells[0].text));
-   const cityHeader=rows.slice(Math.max(0,index-1),index+5).flatMap(candidate=>candidate.cells)
-    .find(cell=>/^munic[ií]pio$/i.test(cell.text));
-   if(streetRow&&cityHeader){
-    const zipIndex=streetRow.cells.findIndex(cell=>/^cep$/i.test(cell.text));
-    const location=block.find(candidate=>candidate.cells.some(cell=>aligned(cell,streetRow.cells[zipIndex].x)
-     &&/^\d{5}-?\d{3}$/.test(cell.text)));
-    const districtHeader=streetRow.cells.find(cell=>/^bairro$/i.test(cell.text));
-    const stateHeader=streetRow.cells.find(cell=>/^uf$/i.test(cell.text));
-    const district=location?.cells.find(cell=>aligned(cell,districtHeader.x))?.text;
-    const zip=location?.cells.find(cell=>aligned(cell,streetRow.cells[zipIndex].x))?.text;
-    const state=stateHeader&&location?.cells.find(cell=>aligned(cell,stateHeader.x))?.text;
-    const city=column(block,cityHeader.x);
-    if(district&&zip&&/^[a-z]{2}$/i.test(state??'')&&city){
-     first.text+=': '+streetRow.cells[0].text;
-     rows.splice(index+1,0,{cells:[district,zip,city,state].map(text=>({text,x:NaN}))});
-    }
-   }
-  }
-  if(/^endere[cç]o de$/i.test(first.text)&&/^instala[cç][aã]o$/i.test(next.text)&&aligned(next,first.x)){
-   const block=rows.slice(index+2,index+13);
-   const headers=new Map(block.flatMap(candidate=>candidate.cells)
-    .filter(cell=>/^(bairro|cep|munic[ií]pio|uf)$/i.test(cell.text))
-    .map(cell=>[cell.text.toLowerCase(),cell.x]));
-   if(headers.size!==4)continue;
-   const value=label=>column(block,headers.get(label)).replace(/^(bairro|cep|munic[ií]pio|uf)\s+/i,'').trim();
-   const zip=value('cep'), state=value('uf');
-   const street=column(block,first.x).split(/\s*-*\s*ponto\s+(?:de\s+)?refer[eê]ncia\s*:|\s+tipo endere[cç]o/i)[0].replace(/[\s,-]+$/,'');
-   if(!/^\d{5}-?\d{3}$/.test(zip)||!/^[a-z]{2}$/i.test(state)||!street)continue;
+  const splitAddressHeading=/^endere[cç]o d[ea]$/i.test(first.text)&&/^instala[cç][aã]o$/i.test(next.text)&&aligned(next,first.x);
+  if(!splitAddressHeading&&!/^endere[cç]o d[ea] instala[cç][aã]o$/i.test(first.text))continue;
+  const start=index+(splitAddressHeading?2:1);
+  const nearby=rows.slice(start,start+14);
+  const boundary=nearby.findIndex(candidate=>/^(?:svas|conta cobran[cç]a|servi[cç]os migrados|simula[cç][aã]o|endere[cç]o (?:d[ea] instala|receita|cobran))/i.test(candidate.cells[0].text));
+  const block=boundary<0?nearby:nearby.slice(0,boundary);
+  const headers=[...rows.slice(Math.max(0,index-1),index),...block.slice(0,8)].flatMap(candidate=>candidate.cells);
+  const value=label=>{
+   const matching=headers.filter(cell=>label.test(cell.text));
+   if(matching.length!==1)return '';
+   return block.flatMap(candidate=>candidate.cells.filter(cell=>aligned(cell,matching[0].x)
+    &&!cell.continuation&&!label.test(cell.text)).map(cell=>cell.text)).join(' ');
+  };
+  const district=value(/^bairro$/i), zip=value(/^cep$/i);
+  const city=value(/^(?:munic[ií]pio|cidade)$/i), state=value(/^uf$/i);
+  const street=column(block,first.x).split(/\s*-*\s*ponto\s+(?:de\s+)?refer[eê]ncia\s*:|\s+tipo endere[cç]o/i)[0].replace(/[\s,-]+$/,'');
+  if(district&&city&&/^[a-z]{2}$/i.test(state)&&/^\d{5}-?\d{3}$/.test(zip)&&/\d/.test(street)){
    first.text='Endereço de Instalação: '+street;
-   rows[index+1].cells=[value('bairro'),zip,value('município'),state].map(text=>({text,x:NaN}));
+   rows.splice(index+1,0,{cells:[district,zip,city,state].map(text=>({text,x:NaN}))});
   }
  }
 }

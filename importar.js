@@ -91,7 +91,7 @@ async function selectDocument(slot){
  clearTimeout(timer);
  if($('rawInput').value.trim()&&$('rawInput').value.trim()!==revision)applyText();
  try{
-  const {readPDF}=await import('./pdf-leitura.js?v=bko-combo-3').catch(()=>{
+  const {readPDF}=await import('./pdf-leitura.js?v=bko-adaptavel-5').catch(()=>{
    throw Error('Não foi possível carregar o leitor de PDF. Confira se pdf-leitura.js, pdf.min.js e pdf.worker.min.js estão publicados.');
   });
   const pages=await readPDF(file,slot.type==='BKO');
