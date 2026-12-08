@@ -61,6 +61,31 @@ function readInstallationAddress(rows, index){
  return joinAddress(address,[cepFormat(match[0].replace(/\D/g,''))]);
 }
 
+function readContinuedInstallationAddress(rows, index, nextPage){
+ const [title,...headers]=cellsOf(rows[index]);
+ if(!/^endereco d[ea] instalacao$/.test(norm(title))
+  ||headers.slice(0,4).map(norm).join('|')!=='bairro|cep|municipio|uf'
+  ||rows.slice(index+1).some(row=>!/^https?:/i.test(row)))return '';
+
+ const continuation=linesOf(nextPage).slice(0,8);
+ const addressIndex=continuation.findIndex(row=>{
+  const [street,district,zip,city,state]=cellsOf(row);
+  return /\p{L}/u.test(street)&&/\d/.test(street)&&district&&city
+   &&/^\d{5}-?\d{3}$/.test(zip??'')&&/^[a-z]{2}$/i.test(state??'');
+ });
+ if(addressIndex<0||continuation.slice(0,addressIndex).some(row=>{
+  const label=norm(cellsOf(row)[0]);
+  return (installationBoundary.test(label)&&!/^portfolio\s*\/\s*plano$/.test(label))
+   ||installationLabel.test(label);
+ }))return '';
+
+ const [street,district,zip,city,state]=cellsOf(continuation[addressIndex]);
+ const [reference,districtTail]=cellsOf(continuation[addressIndex+1]??'');
+ const fullDistrict=/^ponto refer[eê]ncia:/i.test(reference)&&/^\([^()]+\)$/.test(districtTail??'')
+  ?district+' '+districtTail:district;
+ return joinAddress(street,[fullDistrict,city,state,cepFormat(zip)]);
+}
+
 function extractDocuments(pages,type){
  const all=pages.join('\n'), rows=linesOf(all), fields={}, offers=new Map(), terminals=new Map(), warnings=[];
  const add=(key,value,page)=>{
@@ -154,7 +179,11 @@ function extractDocuments(pages,type){
     }
     if(current&&/chip\s*-\s*esim/i.test(row))current.chip='eSIM';
     if(current&&!current.fixed&&!current.tv&&/\/\s*R\$\s*(?!0[,.]00)\d+[,.]\d{2}\s*\//.test(row))current.reviewPrice=true;
-    if(installationLabel.test(label)&&current?.fixed)add('enderecoCompleto',readInstallationAddress(list,index),n);
+    if(installationLabel.test(label)&&current?.fixed){
+     const address=readInstallationAddress(list,index)
+      ||readContinuedInstallationAddress(list,index,pages[pageIndex+1]);
+     add('enderecoCompleto',address,n);
+    }
     continue;
    }
    const customerDocument=next.join(' ').match(/^Documento:\s*(\S+)/i)?.[1];
