@@ -15,6 +15,13 @@ function plansDiffer(contract,bko){
  const first=broadbandSpeed(contract.name),second=broadbandSpeed(bko.name);
  return first!==null&&second!==null&&first!==second;
 }
+const landlineName=name=>/\b(?:fixa basica|telefonia fixa|telefone fixo|linha fixa|voz fixa|vivo fixo)\b/.test(norm(name??''));
+function lineOperation(value){
+ const text=norm(value).replace(/[()]/g,' ').replace(/\s+/g,' ').trim();
+ if(/^(?:habilitacao )?alta$|^(?:nova linha|linha nova)$/.test(text))return 'nova';
+ if(/^portabilidade(?:\b|$)/.test(text))return 'portabilidade';
+ return '';
+}
 const compositionPattern=/^C\d{8,}$/i;
 const isBusinessName=value=>/\p{L}/u.test(value??'');
 const cellsOf=row=>row.split(/\s*\|\s*/);
@@ -87,7 +94,7 @@ function readContinuedInstallationAddress(rows, index, nextPage){
 }
 
 function extractDocuments(pages,type){
- const all=pages.join('\n'), rows=linesOf(all), fields={}, offers=new Map(), terminals=new Map(), warnings=[];
+ const all=pages.join('\n'), rows=linesOf(all), fields={}, offers=new Map(), terminals=new Map(), lineDetails=new Map(), warnings=[];
  const add=(key,value,page)=>{
   if(!value)return;
   (fields[key]??=[]).push({value,source:type+' · pág. '+page});
@@ -101,6 +108,13 @@ function extractDocuments(pages,type){
  const signed=type==='Contrato'&&pages.some(page=>/\bClicksign\b/i.test(all)&&/assinou como representante legal em\s+\d/i.test(page)&&/processo de assinatura finalizado/i.test(page));
  if(type==='BKO'&&!hasHeading(rows,'formulario bko'))throw Error('O arquivo selecionado como BKO não foi reconhecido.');
  if(type==='Contrato'&&!hasHeading(rows,'resumo da contratacao'))throw Error('O resumo da contratação não foi localizado no PDF.');
+ const recordLine=(id,ddd,operation)=>{
+  if(!brazilDDD.has(ddd))return;
+  const details=lineDetails.get(id)??{ddds:new Set(),operations:new Set()};
+  details.ddds.add(ddd);
+  if(operation)details.operations.add(operation);
+  lineDetails.set(id,details);
+ };
  let current, activeContractService;
  for(const [pageIndex,page] of pages.entries()){
   const n=pageIndex+1,list=linesOf(page);
@@ -169,13 +183,36 @@ function extractDocuments(pages,type){
      current.quantity=1;
      current.term=Number(cols[0])||null;
     }
-    if(current&&/(habilitaç[aã]o|portabilidade|nova linha)/i.test(text)&&cols.some(v=>/^R\$/.test(v))){
+    if(current&&(/(habilitaç[aã]o|portabilidade|nova linha)/i.test(text)||cols.some(cell=>lineOperation(cell)==='nova'))&&cols.some(v=>/^R\$/.test(v))){
      const amounts=cols.filter(v=>/^R\$/.test(v));
      current.amount=pdfMoney(amounts.at(-1));
-     current.operation=cols.find(v=>/habilitaç[aã]o|portabilidade|nova linha/i.test(v));
+     current.operation=cols.find(v=>/(habilitaç[aã]o|portabilidade|nova linha)/i.test(v)||lineOperation(v)==='nova');
      const operationIndex=cols.indexOf(current.operation);
-     current.quantity=(current.fixed||current.tv)?1:Number(cols[operationIndex+2])||null;
-     current.term=Number(cols[operationIndex+((current.fixed||current.tv)?1:3)])||null;
+     const voice=landlineName(current.name);
+     const voiceHasDDD=voice&&brazilDDD.has(cols[operationIndex+1]);
+     const voiceHasNumber=voiceHasDDD&&/^\d{4,5}-?\d{4}$/.test(cols[operationIndex+2]??'');
+     current.quantity=(current.fixed||current.tv||voice)?1:Number(cols[operationIndex+2])||null;
+     const termOffset=voiceHasNumber?3:voiceHasDDD?2:(current.fixed||current.tv||voice)?1:3;
+     current.term=Number(cols[operationIndex+termOffset])||null;
+    }
+    if(current?.name&&(!current.fixed||landlineName(current.name))&&!current.tv){
+     const operationIndex=cols.findIndex(cell=>lineOperation(cell));
+     const mobileSplit=!current.fixed&&/^habilitação$/i.test(list[index-1]??'')
+      &&/^\(alta\)$/i.test(list[index+1]??'');
+     const ddd=mobileSplit?cols[1]:cols[operationIndex+1];
+     if(mobileSplit||operationIndex>=0){
+      const operation=mobileSplit?'nova':lineOperation(cols[operationIndex]);
+      recordLine(current.id,ddd,operation);
+      const nextNumber=cols[operationIndex+2]??'';
+      if(operationIndex>=0&&brazilDDD.has(ddd)&&/^\d{4,5}-?\d{4}$/.test(nextNumber)){
+       const number=phone(ddd+nextNumber);
+       if(number){
+        const numbers=terminals.get(current.id)??new Set();
+        numbers.add(number);
+        terminals.set(current.id,numbers);
+       }
+      }
+     }
     }
     if(current&&/chip\s*-\s*esim/i.test(row))current.chip='eSIM';
     if(current&&!current.fixed&&!current.tv&&/\/\s*R\$\s*(?!0[,.]00)\d+[,.]\d{2}\s*\//.test(row))current.reviewPrice=true;
@@ -205,6 +242,12 @@ function extractDocuments(pages,type){
    if(activeContractService&&list.includes('Condições Comerciais')){
     add(activeContractService,text.match(/^Data de Vencimento:.*todo dia\s*(\d{1,2})/i)?.[1],n);
    }
+   const lineIdIndex=cols.findIndex(cell=>compositionPattern.test(cell));
+   if(lineIdIndex>=0&&cols.filter(cell=>compositionPattern.test(cell)).length===1){
+    const operation=cols.map(lineOperation).find(Boolean)
+     ||(/^\(alta\)$/i.test(list[index+1]?.split('|')[0].trim()??'')?'nova':'');
+    if(operation)recordLine(cols[lineIdIndex].toUpperCase(),cols[lineIdIndex+1],operation);
+   }
    if(!compositionPattern.test(cols[0]))continue;
    const dateIndex=cols.findIndex(v=>/^\d{2}\/\d{2}\/\d{4}$/.test(v));
    if(dateIndex>0&&(summaryPage||compactBroadband)){
@@ -213,14 +256,14 @@ function extractDocuments(pages,type){
     offers.set(id,current);
     const amount=pdfMoney(cols[dateIndex+1]??'');
     if(amount!==null)current.components.push(amount);else current.reviewPrice=true;
-    let name=cols.slice(1,dateIndex).find(v=>/smart empresas/i.test(v)||broadbandName(v)||standaloneSpeed.test(v)||tvPlanPattern.test(v));
+    let name=cols.slice(1,dateIndex).find(v=>/smart empresas/i.test(v)||broadbandName(v)||standaloneSpeed.test(v)||tvPlanPattern.test(v)||landlineName(v));
     if(!name&&/^vivo play$/i.test(list[index-1]??''))name=list[index-1];
     if(name&&/^vivo play$/i.test(name)&&/^[\p{L}][\p{L} -]{1,35}$/u.test(list[index+1]??''))name+=' '+list[index+1];
     if(name&&tvPlanPattern.test(name))current.tv=true;
     const nextRow=list[index+1]??'';
     const speed=standaloneSpeed.test(nextRow)?nextRow:'';
     if(!name&&broadbandName(list[index-1]??'')&&speed&&cellsOf(list[index-1]).length===1)name=list[index-1];
-    if(name||speed){
+    if((name||speed)&&(!landlineName(name)||!current.name||landlineName(current.name))){
      current.fixed=!current.tv&&(broadbandName(name)||standaloneSpeed.test(name??'')||!name&&Boolean(speed));
      current.name=name??'Banda Larga '+speed;
      if(current.fixed&&name&&speed&&broadbandSpeed(name)===null)current.name+=' '+speed;
@@ -244,10 +287,11 @@ function extractDocuments(pages,type){
   }
   if(type==='Contrato'&&list.some(row=>norm(row)==='relacao de terminais da negociacao')){
    for(const row of list){
-    for(const m of row.matchAll(/(C\d{8,})\s*\|\s*(\d{2})\s*\|\s*(\d{4,5}-\d{4})/gi)){
+    for(const m of row.matchAll(/(C\d{8,})\s*\|\s*(\d{2})(?=\s*(?:\||$))(?:\s*\|\s*(\d{4,5}-?\d{4})(?=\s*(?:\||$)))?/gi)){
      const id=m[1].toUpperCase();
      const numbers=terminals.get(id)??new Set();
-     const number=phone(m[2]+m[3]);
+     recordLine(id,m[2],'');
+     const number=m[3]?phone(m[2]+m[3]):'';
      if(number)numbers.add(number);
      terminals.set(id,numbers);
     }
@@ -258,7 +302,7 @@ function extractDocuments(pages,type){
   for(const offer of offers.values())offer.amount=!offer.reviewPrice&&offer.components.length?offer.components.reduce((sum,value)=>sum+value,0):null;
  }
  if(!sim||!fields.cnpj?.length)warnings.push(type+': simulação ou CNPJ do cliente não identificado. Confira antes de combinar arquivos.');
- return {type,sim,fields,offers,terminals,signed,warnings};
+ return {type,sim,fields,offers,terminals,lineDetails,signed,warnings};
 }
 
 class DocumentIdentityError extends Error {}
@@ -282,7 +326,7 @@ function combineDocuments(documents){
  const ids=[...new Set(documents.flatMap(doc=>[...doc.offers.keys()]))];
  const products=[],numbers=[],prices=[];
  const add=(key,value,source)=>{candidates[key]=[{value,source}]};
- let mobile=false,fixed=false,tv=false,allPrices=true;
+ let mobile=false,fixed=false,landline=false,tv=false,allPrices=true;
  for(const id of ids){
   const c=contract?.offers.get(id),b=bko?.offers.get(id),offer=b?.name?b:c;
   if(!offer?.name){warnings.push('Composição '+id+' sem plano identificado.');allPrices=false;continue}
@@ -290,7 +334,9 @@ function combineDocuments(documents){
    warnings.push('Os planos da composição '+id+' divergem entre contrato e BKO.');allPrices=false;continue;
   }
   fixed||=offer.fixed;tv||=offer.tv;
-  const mobileOffer=!offer.fixed&&!offer.tv;
+  const landlineOffer=landlineName(offer.name);
+  landline||=landlineOffer;
+  const mobileOffer=!offer.fixed&&!offer.tv&&!landlineOffer;
   mobile||=mobileOffer;
   if([c?.term,b?.term].filter(Boolean).some(term=>term!==24))warnings.push('A composição '+id+' exige revisão do prazo de permanência.');
   const declared=b?.amount!=null&&b.quantity?b.amount*b.quantity:null;
@@ -299,13 +345,21 @@ function combineDocuments(documents){
    warnings.push('O valor mensal da composição '+id+' diverge entre contrato e BKO.');amount=null;
   }
   if(amount===null){allPrices=false;warnings.push('Confira o valor final mensal da composição '+id+'.')}
-  const lines=[...(contract?.terminals.get(id)??[])];
-  const quantity=b?.quantity??(lines.length||null);
-  if(mobileOffer&&(!lines.length||quantity&&lines.length!==quantity))warnings.push('Confira os números móveis da composição '+id+'.');
+  const details=[contract?.lineDetails?.get(id),bko?.lineDetails?.get(id)].filter(Boolean);
+  const ddds=[...new Set(details.flatMap(detail=>[...detail.ddds]))];
+  const operations=new Set([...details.flatMap(detail=>[...detail.operations]),lineOperation(b?.operation)].filter(Boolean));
+  const newLine=(mobileOffer||landlineOffer)&&operations.size===1&&operations.has('nova');
+  const ported=operations.size===1&&operations.has('portabilidade');
+  const lines=[...new Set([...(contract?.terminals.get(id)??[]),...(bko?.terminals.get(id)??[])])];
+  const quantity=b?.quantity??(lines.length||(newLine&&ddds.length===1?1:null));
+  if(mobileOffer&&((!lines.length&&!(newLine&&ddds.length))||lines.length&&quantity&&lines.length!==quantity))warnings.push('Confira os números móveis da composição '+id+'.');
   if(mobileOffer)numbers.push(...lines.map(number=>number+' · '+offer.name+[b?.operation,b?.chip].filter(Boolean).map(value=>' · '+value).join('')));
-  const newLine=mobileOffer&&/^habilitação\s*\(alta\)$/i.test(b?.operation??'');
   const quantityLabel=quantity===1?(newLine?'linha nova':'linha'):(newLine?'linhas novas':'linhas');
-  const plan=[mobileOffer&&quantity?quantity+' '+quantityLabel+' · ': '',(offer.tv?'TV por assinatura · ':'')+offer.name,amount===null?'':' · '+(quantity>1?'Total ':'')+currency(amount)].join('');
+  const lineLabel=landlineOffer?(newLine?'Fixo novo · ':ported?'Portabilidade de fixo · ':'')
+   :mobileOffer&&quantity?quantity+' '+quantityLabel+' · ':'';
+  const lineReference=landlineOffer&&lines.length?' · '+lines.join(', ')
+   :(newLine||landlineOffer&&ported)&&!lines.length&&ddds.length===1?' · DDD '+ddds[0]:'';
+  const plan=[lineLabel,(offer.tv?'TV por assinatura · ':'')+offer.name,lineReference,amount===null?'':' · '+(quantity>1?'Total ':'')+currency(amount)].join('');
   products.push(plan);
   prices.push(amount??0);
  }
@@ -313,7 +367,7 @@ function combineDocuments(documents){
  if(products.length)add('produtosTexto',products.join('\n'),source);
  if(tv)add('temTV','Sim',source);
  if(numbers.length)add('numerosLinhas',numbers.join('\n'),source);
- if(fixed||mobile)add('tipoServico',fixed&&mobile?'Móvel + banda larga':fixed?'Somente banda larga':'Somente móvel',source);
+ if(fixed||mobile||landline)add('tipoServico',fixed&&mobile?'Móvel + banda larga':fixed?'Somente banda larga':mobile?'Somente móvel':'Somente telefonia fixa',source);
  if(allPrices&&prices.length)add('valor_total',currency(prices.reduce((sum,value)=>sum+value,0)),source);
  if(simulations.length)add('simulacao',simulations[0],source);
  if(contract?.signed)add('assinatura','Confirmada', 'Contrato · log Clicksign');

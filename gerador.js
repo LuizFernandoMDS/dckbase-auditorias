@@ -17,7 +17,7 @@ const fields={
  opcoesInstalacao:'Opções de agendamento'
 };
 const selectionFields={
- tipoServico:['Somente banda larga','Móvel + banda larga','Somente móvel'],
+ tipoServico:['Somente banda larga','Móvel + banda larga','Somente móvel','Somente telefonia fixa'],
  assinatura:['Sem confirmação','Pendente','Confirmada']
 };
 const multiline=new Set(['produtosTexto','numerosLinhas','enderecoCompleto','opcoesInstalacao']);
@@ -196,6 +196,7 @@ function generateDocument(){
   const saleDate=esc(todayBR());
   const fixedOnly=data.tipoServico==='Somente banda larga';
   const mobileOnly=data.tipoServico==='Somente móvel';
+  const landlineOnly=data.tipoServico==='Somente telefonia fixa';
   const address=esc(addressValue()||"Endereço não informado. Confirmar com o cliente.");
   const left=[
     section("1.","Saudação e Apresentação",`
@@ -205,11 +206,11 @@ function generateDocument(){
     section("2.","Detalhes dos Planos e Contrato",`
       <p>O plano contratado possui os seguintes serviços e benefícios:</p>
       <div class="product-list">${listMarkup("produtosTexto","Planos e serviços não identificados. Confirmar com o cliente.")}${editable("produtosTexto","Planos e serviços",true)}</div>
-      ${fixedOnly?"":`<b class="sub-label">📱 Linhas Móveis:</b><div class="product-list">${listMarkup("numerosLinhas","Linhas móveis não identificadas.")}${editable("numerosLinhas","Linhas móveis",true)}</div>`}
+      ${fixedOnly||landlineOnly?"":`<b class="sub-label">📱 Linhas Móveis:</b><div class="product-list">${listMarkup("numerosLinhas","Linhas móveis não identificadas.")}${editable("numerosLinhas","Linhas móveis",true)}</div>`}
       ${hasTV()?'<div class="data-fields">'+fieldLine(fields.canaisTV,"canaisTV")+fieldLine(fields.pontosTV,"pontosTV")+'</div>':""}
       <div class="summary-lines"><p><strong>Este contrato terá a validade de 24 meses.</strong></p>
       <p class="total-line">O valor da sua mensalidade será de <strong>${esc(value("valor_total","R$--,--"))}</strong> mensais, sendo que a primeira parcela será cobrada de forma proporcional. ${editable("valor_total","Valor total")}</p></div>`),
-    mobileOnly?"":section("3.","Confirmação de Dados Cadastrais e Endereço",`
+    mobileOnly||landlineOnly?"":section("3.","Confirmação de Dados Cadastrais e Endereço",`
       <p class="speech">"Poderia me confirmar, por gentileza, o endereço completo onde será feita a instalação/entrega?"</p>
       <div class="address-box"><b>📍 Endereço de Instalação:</b><p>${address}</p><div class="address-edit">${editable("enderecoCompleto","Endereço completo",true)}</div></div>
       <p class="speech">"Nesse endereço já possui internet ativa da VIVO vinculada ao seu CNPJ ou no CPF seu ou dos sócios?"</p>
