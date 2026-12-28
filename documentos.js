@@ -15,7 +15,7 @@ function plansDiffer(contract,bko){
  const first=broadbandSpeed(contract.name),second=broadbandSpeed(bko.name);
  return first!==null&&second!==null&&first!==second;
 }
-const landlineName=name=>/\b(?:fixa basica|telefonia fixa|telefone fixo|linha fixa|voz fixa|vivo fixo)\b/.test(norm(name??''));
+const landlineName=name=>/\b(?:fixa basica|telefonia fixa|telefone fixo|linha fixa|voz fixa|vivo fixo|ilimitado brasil empresas)\b/.test(norm(name??''));
 function lineOperation(value){
  const text=norm(value).replace(/[()]/g,' ').replace(/\s+/g,' ').trim();
  if(/^(?:habilitacao )?alta$|^(?:nova linha|linha nova)$/.test(text))return 'nova';
@@ -174,12 +174,12 @@ function extractDocuments(pages,type){
      current.quantity=Number(cols[2]);
      current.term=Number(cols[3]);
     }
-    const splitFixedPrice=current?.fixed&&/^\d{1,3}$/.test(cols[0])
+    const splitFixedPrice=(current?.fixed||landlineName(current?.name))&&/^\d{1,3}$/.test(cols[0])
      &&cols.filter(v=>/^R\$/.test(v)).length===2
      &&cellsOf(list[index-1]??'').some(v=>/^habilitação$/i.test(v));
     if(splitFixedPrice){
      current.amount=pdfMoney(cols.at(-1));
-     current.operation='Habilitação';
+     current.operation=landlineName(current.name)&&cellsOf(list[index+1]??'').some(cell=>/^\(alta\)$/i.test(cell))?'Habilitação (Alta)':'Habilitação';
      current.quantity=1;
      current.term=Number(cols[0])||null;
     }
@@ -216,7 +216,7 @@ function extractDocuments(pages,type){
     }
     if(current&&/chip\s*-\s*esim/i.test(row))current.chip='eSIM';
     if(current&&!current.fixed&&!current.tv&&/\/\s*R\$\s*(?!0[,.]00)\d+[,.]\d{2}\s*\//.test(row))current.reviewPrice=true;
-    if(installationLabel.test(label)&&current?.fixed){
+    if(installationLabel.test(label)&&(current?.fixed||landlineName(current?.name))){
      const address=readInstallationAddress(list,index)
       ||readContinuedInstallationAddress(list,index,pages[pageIndex+1]);
      add('enderecoCompleto',address,n);
@@ -257,6 +257,12 @@ function extractDocuments(pages,type){
     const amount=pdfMoney(cols[dateIndex+1]??'');
     if(amount!==null)current.components.push(amount);else current.reviewPrice=true;
     let name=cols.slice(1,dateIndex).find(v=>/smart empresas/i.test(v)||broadbandName(v)||standaloneSpeed.test(v)||tvPlanPattern.test(v)||landlineName(v));
+    if(!name&&/^VIV\d+$/i.test(cols[1]??'')&&dateIndex===2){
+     const before=list[index-1]??'', after=list[index+1]??'';
+     const wrapped=before+' '+after;
+     if(/^ilimitado brasil empresas$/i.test(wrapped)||broadbandName(wrapped)&&broadbandSpeed(wrapped)!==null
+      &&cellsOf(before).length===1&&cellsOf(after).length===1)name=wrapped;
+    }
     if(!name&&/^vivo play$/i.test(list[index-1]??''))name=list[index-1];
     if(name&&/^vivo play$/i.test(name)&&/^[\p{L}][\p{L} -]{1,35}$/u.test(list[index+1]??''))name+=' '+list[index+1];
     if(name&&tvPlanPattern.test(name))current.tv=true;

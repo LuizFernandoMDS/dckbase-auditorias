@@ -85,13 +85,19 @@ function restoreWrappedBkoRows(rows){
     first.text+=' '+continuation[0]+(/^mas$/i.test(continuation[1])?' '+continuation[1]:'');
    }
   }
+  if(/^comercial:\s*ilimitado(?: brasil)?$/i.test(first.text)){
+   const prefix=first.text.replace(/^comercial:\s*/i,'');
+   const tail=rows.slice(index+1,index+5).flatMap(candidate=>candidate.cells)
+    .find(cell=>aligned(cell,first.x)&&/^(?:brasil )?empresas$/i.test(cell.text));
+   if(tail&&/^ilimitado brasil empresas$/i.test(prefix+' '+tail.text))first.text='Comercial: '+prefix+' '+tail.text;
+  }
   const splitAddressHeading=/^endere[cç]o d[ea]$/i.test(first.text)&&/^instala[cç][aã]o$/i.test(next.text)&&aligned(next,first.x);
   if(!splitAddressHeading&&!/^endere[cç]o d[ea] instala[cç][aã]o$/i.test(first.text))continue;
-  const start=index+(splitAddressHeading?2:1);
+  const start=index+1;
   const nearby=rows.slice(start,start+14);
   const boundary=nearby.findIndex(candidate=>/^(?:svas|conta cobran[cç]a|servi[cç]os migrados|simula[cç][aã]o|endere[cç]o (?:d[ea] instala|receita|cobran))/i.test(candidate.cells[0].text));
   const block=boundary<0?nearby:nearby.slice(0,boundary);
-  const headers=[...rows.slice(Math.max(0,index-1),index),...block.slice(0,8)].flatMap(candidate=>candidate.cells);
+  const headers=[...rows.slice(Math.max(0,index-1),index),row,...block.slice(0,8)].flatMap(candidate=>candidate.cells);
   const value=label=>{
    const matching=headers.filter(cell=>label.test(cell.text));
    if(matching.length!==1)return '';
@@ -100,9 +106,9 @@ function restoreWrappedBkoRows(rows){
   };
   const district=value(/^bairro$/i), zip=value(/^cep$/i);
   const city=value(/^(?:munic[ií]pio|cidade)$/i), state=value(/^uf$/i);
-  const street=column(block,first.x).split(/\s*-*\s*ponto\s+(?:de\s+)?refer[eê]ncia\s*:|\s+tipo endere[cç]o/i)[0].replace(/[\s,-]+$/,'');
+  const street=column(splitAddressHeading?block.slice(1):block,first.x).split(/\s*-*\s*ponto\s+(?:de\s+)?refer[eê]ncia\s*:|\s+tipo endere[cç]o/i)[0].replace(/[\s,-]+$/,'');
   if(district&&city&&/^[a-z]{2}$/i.test(state)&&/^\d{5}-?\d{3}$/.test(zip)&&/\d/.test(street)){
-   first.text='Endereço de Instalação: '+street;
+   row.cells=[{...first,text:'Endereço de Instalação: '+street}];
    rows.splice(index+1,0,{cells:[district,zip,city,state].map(text=>({text,x:NaN}))});
   }
  }
