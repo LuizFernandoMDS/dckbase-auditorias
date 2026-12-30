@@ -32,7 +32,7 @@ A ordem é livre. CPF, CNPJ, telefones, e-mail e CEP formatados podem ser reconh
 
 ## Piloto da fila de auditorias
 
-Requer Node.js 20 ou mais recente. No Windows, extraia o ZIP e abra `Iniciar-Piloto.cmd` para iniciar o servidor e abrir a fila no modo auditor. No cabeçalho, use **Gerador de auditorias** para testar o envio e **Fila de auditorias** para voltar na mesma aba. Mantenha a janela aberta. O link privado do auditor fica no terminal. Como alternativa, no terminal na pasta do projeto, execute:
+No Windows, extraia o ZIP e abra `Iniciar-Piloto.cmd` para iniciar o servidor e abrir a fila no modo auditor. O atalho usa o Node.js 20 ou mais recente, quando disponível. Caso contrário, baixa o Node.js 22 portátil do site oficial e guarda o executável no perfil do Windows. A primeira execução precisa de acesso a nodejs.org. No cabeçalho, use **Gerador de auditorias** para testar o envio e **Fila de auditorias** para voltar na mesma aba. Mantenha a janela aberta. O link privado do auditor fica no terminal. Como alternativa, no terminal na pasta do projeto, execute:
 
 ```sh
 node piloto.mjs
