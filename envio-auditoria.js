@@ -22,7 +22,7 @@
     const response=await fetch('/api/piloto',{cache:'no-store'});
     if(!response.ok||(await response.json()).fila!==true)throw Error();
    }catch{
-    showValidation('Este endereço está sem a fila. Abra Iniciar-Piloto.cmd e, no painel que abrir, clique em Gerador de auditorias.');
+    showValidation('A fila está indisponível neste endereço. Você ainda pode emitir o PDF.');
     return;
    }
    const meta=prepararRoteiro();
@@ -48,7 +48,7 @@
   submit.disabled=true;
   open.disabled=true;
   try{
-   if(draft.pdf.size>5*1024*1024)throw Error('O roteiro excede 5 MB.');
+   if(draft.pdf.size>3*1024*1024)throw Error('O roteiro excede 3 MB.');
    const pdf=await new Promise((resolve,reject)=>{
     const reader=new FileReader();
     reader.onload=()=>resolve(reader.result.split(',')[1]);
@@ -61,7 +61,12 @@
    if(!response.ok)throw Error(result.error);
    $('auditReceiptLink').href='fila.html#'+result.receipt+'/'+result.id;
    receipt.hidden=false;
-   status.textContent='Demanda enviada. Guarde o link para acompanhar a devolutiva.';
+   try{
+    const saved=JSON.parse(localStorage.getItem('dckbase-pedidos')||'{}');
+    saved[result.id]=result.receipt;
+    localStorage.setItem('dckbase-pedidos',JSON.stringify(saved));
+   }catch{}
+   status.textContent='Demanda enviada. Acompanhe pela fila neste navegador ou guarde o link para abrir em outro dispositivo.';
   }catch(error){status.textContent=error.message||'Não foi possível enviar a demanda.';submit.disabled=false}
   finally{open.disabled=false}
  };

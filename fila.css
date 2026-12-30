@@ -27,3 +27,7 @@ tr:has(button[aria-pressed=true]){background:#e8f0ff}
 header span{color:#53627b;border-left:1px solid #d6deea;padding-left:16px}
 header a{margin-left:auto;font-size:.9rem}
 @media(max-width:540px){header{gap:12px;padding:12px 16px}header span{display:none}}
+
+header nav{margin:0 0 0 auto;align-items:center;gap:16px}
+header nav a{margin:0}
+.workspace:has(#detail[hidden]){grid-template-columns:1fr}

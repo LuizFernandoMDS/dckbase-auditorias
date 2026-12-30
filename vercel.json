@@ -1,5 +1,19 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "outputDirectory": "public"
+  "outputDirectory": "public",
+  "rewrites": [
+    {
+      "source": "/api/piloto",
+      "destination": "/api/fila?route=piloto"
+    },
+    {
+      "source": "/api/auditorias",
+      "destination": "/api/fila?route=auditorias"
+    },
+    {
+      "source": "/api/auditorias/:rest*",
+      "destination": "/api/fila?route=auditorias/:rest*"
+    }
+  ]
 }

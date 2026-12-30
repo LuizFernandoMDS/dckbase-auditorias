@@ -125,7 +125,7 @@ async function openRecord(id){
   submit.disabled=true;
   try{
    const file=audio.files[0];
-   if(file?.size>20*1024*1024)throw Error('O áudio deve ter até 20 MB.');
+   if(file?.size>3*1024*1024)throw Error('O áudio deve ter até 3 MB.');
    const formats={mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',webm:'audio/webm',ogg:'audio/ogg',aac:'audio/aac'};
    const type=file&&(formats[file.name.split('.').at(-1).toLowerCase()]||file.type);
    await request('/'+id,{method:'PATCH',body:JSON.stringify({status:status.value,observacao:note.value,
@@ -159,4 +159,38 @@ if(receipt)get('title').textContent='Acompanhar auditoria';
 if(key){
  refresh().catch(message);
  setInterval(()=>refresh().catch(message),10000);
-}else notice.textContent='Abra o link privado do pedido ou o link do auditor.';
+}else{
+ get('title').textContent='Fila de auditorias';
+ queue.hidden=false;
+ const renderOwn=async()=>{
+  let saved={};
+  try{saved=JSON.parse(localStorage.getItem('dckbase-pedidos')||'{}')}catch{}
+  const entries=Object.entries(saved).filter(([id,token])=>/^[a-f0-9]{64}$/.test(id)&&/^[a-f0-9]{64}$/.test(token));
+  const results=await Promise.allSettled(entries.map(async([id,token])=>{
+   const result=await fetch(root+'/'+id,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+   if(result.status===404){delete saved[id];return null}
+   if(!result.ok)throw Error('Pedido temporariamente indisponível.');
+   return {...await result.json(),token};
+  }));
+  try{
+   const current=JSON.parse(localStorage.getItem('dckbase-pedidos')||'{}');
+   for(const [id] of entries)if(!(id in saved))delete current[id];
+   localStorage.setItem('dckbase-pedidos',JSON.stringify(current));
+  }catch{}
+  const visible=results.flatMap(item=>item.status==='fulfilled'&&item.value?[item.value]:[]);
+  const table=element('table'), header=table.createTHead().insertRow(), body=table.createTBody();
+  for(const text of ['Pedido','Empresa','Supervisor','Status','Observações'])header.append(element('th',text));
+  for(const record of visible){
+   const row=body.insertRow();
+   const link=element('a',record.pedido);
+   link.href='fila.html#'+record.token+'/'+record.id;
+   row.insertCell().append(link);
+   for(const text of [record.empresa,record.supervisor,record.status,record.observacao||''])row.insertCell().textContent=text;
+  }
+  notice.textContent=results.some(item=>item.status==='rejected')?'Alguns pedidos estão temporariamente indisponíveis.':'';
+  get('list').replaceChildren(visible.length?table:element('p','Os pedidos enviados neste navegador aparecem aqui.'));
+ };
+ renderOwn().catch(message);
+ setInterval(()=>renderOwn().catch(message),10000);
+}
+window.addEventListener('hashchange',()=>location.reload());
