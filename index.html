@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DCKBase | Gerador de auditoria</title><link rel="stylesheet" href="styles.css?v=alerta-branco-5"></head>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DCKBase | Gerador de auditoria</title><link rel="stylesheet" href="styles.css?v=piloto-3"></head>
 <body>
 <header class="generator-header">
 <div class="brand"><img class="monogram" src="dk.webp" alt="" width="26" height="17"><div class="brand-text"><strong>DCKBase</strong><small>Consulta e automação</small></div></div>
 <div class="header-title"><span>Sistema de consulta</span><h1>DCKBase</h1></div>
+<a id="auditQueueLink" class="audit-queue-link" hidden>Fila de auditorias</a>
 <label class="theme"><span class="theme-glyph" aria-hidden="true">☼</span><input type="checkbox" id="themeToggle" aria-label="Modo noturno"><span class="track" aria-hidden="true"></span><span class="theme-glyph" aria-hidden="true">☾</span></label></header>
 <main>
 <div class="generator-grid">
@@ -33,7 +34,7 @@
 <details id="manualIntake"><summary>Preencher manualmente</summary>
 <label>Informações da venda<textarea id="rawInput" rows="13" maxlength="30000" spellcheck="false" placeholder="Consultor: …&#10;Razão social: …&#10;CNPJ: …&#10;Representante legal: …&#10;CPF: …&#10;Contato: …&#10;Plano: 2 linhas de 80 GB, R$ 55,00 cada&#10;Fibra: 700 Mbps, R$ 99,99&#10;Endereço: …"></textarea></label>
 </details><div class="actions"><button id="editAll">Revisar campos</button><button id="clear">Limpar</button></div><p class="session-note">Os dados ficam nesta sessão do navegador.</p><details id="sourceDetails" hidden><summary>Ver texto usado na revisão</summary><p id="sourceReview"></p></details></section>
-<section class="panel generator-preview"><div class="row between"><div><h2>Prévia do roteiro</h2><p id="previewStatus"></p></div><button class="primary" id="emit">Emitir PDF</button></div>
+<section class="panel generator-preview"><div class="row between"><div><h2>Prévia do roteiro</h2><p id="previewStatus"></p></div><div class="row audit-actions"><button id="openAudit" type="button">Enviar para auditoria</button><button class="primary" id="emit">Emitir PDF</button></div></div>
 <ul id="warnings" hidden></ul><p id="generatorNotice" role="status"></p><div id="previewContainer"></div></section>
 </div><footer class="project-credit">DCKBase - Consulta e automação - Criação e desenvolvimento por Luiz Fernando M.</footer></main>
 <dialog id="fieldDialog"><form id="fieldForm"><div class="row between"><h2>Editar informações do roteiro</h2><button id="closeFields" type="button">Fechar</button></div><div class="grid" id="fieldList"></div><button class="primary">Aplicar alterações</button></form></dialog>
@@ -46,4 +47,19 @@
 <script src="validation.js?v=alertas-3"></script>
 <script src="gerador.js?v=linhas-7"></script>
 <script src="documentos.js?v=bko-fixo-8"></script>
-<script src="importar.js?v=bko-fixo-8"></script></body></html>
+<script src="importar.js?v=bko-fixo-8"></script><dialog id="auditSendDialog">
+<form id="auditSendForm">
+<h2>Enviar para auditoria</h2>
+<label>Supervisor <select id="auditSupervisor" required>
+<option value="">Selecione</option><option>Rogério Trindade</option><option>Nill Amaral</option>
+<option>George Gonçalves</option><option>Bruno Silva</option><option>Pedro Granieri</option>
+</select></label>
+<label>Número do pedido <input id="auditOrder" required maxlength="80"></label>
+<p id="auditSendStatus" role="status"></p>
+<p id="auditReceipt" hidden><a id="auditReceiptLink" target="_blank" rel="noopener noreferrer">Abrir acompanhamento</a>
+<button id="auditCopy" type="button">Copiar link</button></p>
+<button id="auditSubmit" type="submit">Enviar demanda</button>
+<button id="auditClose" type="button">Fechar</button>
+</form></dialog>
+<script src="envio-auditoria.js?v=piloto-3" defer></script>
+</body></html>

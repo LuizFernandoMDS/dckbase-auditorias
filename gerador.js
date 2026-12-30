@@ -500,7 +500,7 @@ function canEmitWithUnverifiedBko(blocked){
   &&contract.fields.cnpj?.some(entry=>digits(entry.value)===digits(data.cnpj))
   &&(requiredFields().includes('enderecoCompleto')||!data.produtosTexto)&&!validationIssue();
 }
-$('emit').onclick=()=>{
+function prepararRoteiro(){
  clearTimeout(timer);
  const raw=$('rawInput').value.trim();
  if(raw&&revision!==raw)applyText();
@@ -509,6 +509,11 @@ $('emit').onclick=()=>{
  if(!data.cliente){const msg='Preencha a razão social para emitir o PDF.';report(msg);editFields('cliente');showValidation(msg);return}
  notifyIssue();
  const meta={id:globalThis.crypto?.randomUUID?.()??Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join(''),cliente:data.cliente,cnpj:digits(data.cnpj),consultor:'',assinatura:data.assinatura||'Sem confirmação',simulacao:data.simulacao,issuedOn:todayBR()};
+ return meta;
+}
+$('emit').onclick=()=>{
+ const meta=prepararRoteiro();
+ if(!meta)return;
  try{
   draw();
   const url=URL.createObjectURL(createPDF(meta)),a=document.createElement('a');a.href=url;
